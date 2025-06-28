@@ -86,3 +86,150 @@ HitInfo SphereRayIntersect(Ray ray, Sphere sphere)
 > Intersection logic from article on Scratchapixel. (Scratchapixel, n.d.)
 
 ![image](https://github.com/user-attachments/assets/be1ed3c8-01ba-44d2-8c19-e5ce69deb784)
+
+## Basic Shading
+Next I wanted to have some basic shading, no path tracing just yet. This was relatively simple as I have done something similar in glsl before. If i had a sphere intersection, I got the point of intersection and sent a ray towards the light source's position, if there were no spheres intersected along the way the sphere was fully in light. If there was an intersection I dimmed the color of the circle by multiplying the color by an arbitrary value.
+```hlsl
+float3 Trace(Ray ray)
+{
+    //Find the closest intersection with a sphere
+    HitInfo closestIntersection = FindClosestSphereIntersection(ray);
+    
+    //Get the color of the sphere and store it for later use
+    float4 finalColor = closestIntersection.material.color;
+    
+    //Create a ray from the closest intersection to the light source to get simple shadows
+    Ray hitPointRay;
+    hitPointRay.origin = closestIntersection.position + closestIntersection.normal * 0.001;
+    hitPointRay.direction = normalize(_LightPosition - hitPointRay.origin);
+    
+    //Check if the constructed ray intersects anything on its way to the light source, if it is dim the color
+    if (FindClosestSphereIntersection(hitPointRay).isHit)
+    {
+        finalColor *= 0.2;
+    }
+    
+    return finalColor;
+}
+```
+
+## Better lighting, Multiple Bounces and Scene Camera
+Next I wanted to implement multiple bounces to make the lighting look better, as well as making the scene camera work with the shader. Implementing multiple bounces was also a bit tricky, the biggest problem is that when we hit something we want the ray to bounce and keep going while accumulating the color of every object it hits. This is difficult on the GPU as we want the ray to bounce in random directions not just at the same angle as it's incoming angle, this would make all object be like a mirror and that is less then ideal. For this a hashing algorithm is required, a hashing algorithm takes in a number and jumbles it around to produce a semi-random number, we can never get a truly random number but as long as values that are close to each other end up far from each other after hashing this will not be a problem. Now all I needed to do was to let the ray bounce after an intersection and count up the colors it met along the way, then draw the color to the texture after it ran out of bounces or it flew off into the atmosphere
+```hlsl
+// PCG (permuted congruential generator). Thanks to:
+// www.pcg-random.org and www.shadertoy.com/view/XlGcRh
+uint RandomUInt()
+{
+    state = state * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return ((word >> 22u) ^ word);
+}
+
+float RandomFloat01()
+{
+    return RandomUInt() / 4294967295.0;
+}
+```
+Now to get the scene camera to render using the raytracer. This was in theory incredibly simple but ended up being the most annoying feature. Using the ```[ImageEffectAllowedInSceneView]``` attribute on the manager script's class I could hook into unity's ```OnRenderImage()``` function call to render with the raytracer when needed and blit the texure to the camera's output. The only major problem with this is managing the lifetime of objects like the ray traced objects that live in the scene, and that the Camera.current or Camera.main sometimes contain null references for seemingly no reason, thus getting errors for missing references was a common occurance.
+
+## Meshes
+The next big milestone I set was to render meshes. This was the most important to implement as with this I can render any 3D object I import. To start I read another Sketchapixel article about ray-triangle intersection math and implemented it in the shader.
+```hlsl
+HitInfo TriangleRayIntersect(Ray ray, Triangle tri, float4x4 localToWorld)
+{
+    HitInfo hitinfo = (HitInfo) 0;
+    hitinfo.isHit = false;
+    
+    // Compute the plane's normal
+    float3 v0v1 = tri.b - tri.a;
+    float3 v0v2 = tri.c - tri.a;
+    // No need to normalize
+    float3 N = cross(v0v1, v0v2); // N
+ 
+    // Step 1: Finding P
+    
+    // Check if the ray and plane are parallel
+    float NdotRayDirection = dot(N, ray.direction);
+    if (abs(NdotRayDirection) < 1e-6) // Almost 0
+        return hitinfo; // They are parallel, so they don't intersect!
+
+    // Compute d parameter using equation 2
+    float d = dot(-N, tri.a);
+    
+    // Compute t (equation 3)
+    float t = -(dot(N, ray.origin) + d) / NdotRayDirection;
+    
+    // Check if the triangle is behind the ray
+    if (t < 0)
+        return hitinfo; // The triangle is behind
+ 
+    // Compute the intersection point using equation 1
+    float3 P = ray.origin + t * ray.direction;
+ 
+    // Step 2: Inside-Outside Test
+    float3 Ne; // Vector perpendicular to triangle's plane
+ 
+    // Test sidedness of P w.r.t. edge v0v1
+    float3 v0p = P - tri.a;
+    Ne = cross(v0v1, v0p);
+    if (dot(N, Ne) < 0)
+        return hitinfo; // P is on the right side
+ 
+    // Test sidedness of P w.r.t. edge v2v1
+    float3 v2v1 = tri.c - tri.b;
+    float3 v1p = P - tri.b;
+    Ne = cross(v2v1, v1p);
+    if (dot(N, Ne) < 0)
+        return hitinfo; // P is on the right side
+ 
+    // Test sidedness of P w.r.t. edge v2v0
+    float3 v2v0 = tri.a - tri.c;
+    float3 v2p = P - tri.c;
+    Ne = cross(v2v0, v2p);
+    if (dot(N, Ne) < 0)
+        return hitinfo; // P is on the right side
+    
+    hitinfo.isHit = true;
+    hitinfo.position = P;
+    hitinfo.distance = t;
+    hitinfo.normal = tri.Anormal;
+
+    return hitinfo; // The ray hits the triangle
+}
+```
+> Sketchapixel code for ray-triange intersection rewritten to use custom HitInfo struct and its values (Sketchapixel, n.d.)
+
+There were a few problems with this approach though, each ray had to calculate its intersection with each triangle in the buffer, even if they are far from intersecting, thus tanking performance when using meshes with lots of triangles. I learned about Bounding Box checks and Bounding Volume Hierarchies to expedite this process, and for now just decided to implement the Bounding Box check. Another performance boost was from changing the intersection calculation for something faster, the Sketchapixel one is very transparent, and a lot easier to understand than some other intersection code but I decided to change to the one Sebastian Lague was using which was a lot faster. 
+```hlsl
+HitInfo TriangleRayIntersect(Ray ray, Triangle tri, float4x4 localToWorld)
+{
+    tri.a = mul(localToWorld, float4(tri.a.xyz, 1)).xyz;
+    tri.b = mul(localToWorld, float4(tri.b.xyz, 1)).xyz;
+    tri.c = mul(localToWorld, float4(tri.c.xyz, 1)).xyz;
+    
+    float3 edgeAB = tri.b - tri.a;
+    float3 edgeAC = tri.c - tri.a;
+    float3 normalVector = cross(edgeAB, edgeAC);
+    float3 ao = ray.origin - tri.a;
+    float3 dao = cross(ao, ray.direction);
+
+    float determinant = -dot(ray.direction, normalVector);
+    float invDet = 1 / determinant;
+				
+	//Calculate dst to triangle & barycentric coordinates of intersection point
+    float dst = dot(ao, normalVector) * invDet;
+    float u = dot(edgeAC, dao) * invDet;
+    float v = -dot(edgeAB, dao) * invDet;
+    float w = 1 - u - v;
+				
+    HitInfo hitInfo;
+    hitInfo.isHit = determinant >= 1E-6 && dst >= 0 && u >= 0 && v >= 0 && w >= 0;
+    hitInfo.position = ray.origin + ray.direction * dst;
+    hitInfo.normal = normalize(tri.Anormal * w + tri.Bnormal * u + tri.Cnormal * v);
+    hitInfo.distance = dst;
+    return hitInfo;
+}
+```
+The last big performance hit was from having to perform 3 matrix multiplications for each intersection for each ray, this is incredibly expensive, so for now I made the CPU do the calculations once when the object was registered, and it's mesh data translated to the sequential format needed for the buffers.
+With all that this was the current look of the renderer:
+![image](https://github.com/user-attachments/assets/abfad7bd-6df7-4109-b045-12fc54fbff17)
