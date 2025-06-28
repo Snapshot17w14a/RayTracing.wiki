@@ -233,3 +233,25 @@ HitInfo TriangleRayIntersect(Ray ray, Triangle tri, float4x4 localToWorld)
 The last big performance hit was from having to perform 3 matrix multiplications for each intersection for each ray, this is incredibly expensive, so for now I made the CPU do the calculations once when the object was registered, and it's mesh data translated to the sequential format needed for the buffers.
 With all that this was the current look of the renderer:
 ![image](https://github.com/user-attachments/assets/abfad7bd-6df7-4109-b045-12fc54fbff17)
+
+## Optimizing
+Now I needed to optimize the rendering as a simple unity primitive such as the capsule was tanking the fps to below 2 digits. The biggest optimization was to not do matrix multiplications on individual vertices, but to multiply the ray position and direction by the mesh's world-to-local matrices to transform and translate the ray to the mesh's local coordinate space, thus skipping all the per vertex multiplications. This was again in theory simple but ended up taking days and days to figure out why it wasn't working correctly.<br>
+![Screenshot 2025-04-16 004218](https://github.com/user-attachments/assets/940031fe-f1a3-43c4-82bb-add4c7edd4a3)
+![Screenshot 2025-04-16 005950](https://github.com/user-attachments/assets/f1f5f376-ace4-449e-ae4a-32e56399b80a)
+![Screenshot 2025-05-08 224759](https://github.com/user-attachments/assets/6f7fe362-c946-4723-93f5-8e7d03acc93b)
+![Screenshot 2025-05-08 230755](https://github.com/user-attachments/assets/00a3c92f-9d97-4a0d-9a8b-df287462f0e9)
+> Some images from the countless hours of headaches
+
+In the end the fix was to not bundle the matrix within the mesh data struct but to create a separate buffer for the matrices and use an index to access the matrices. I am not sure why this was the fix, I had enough vram and free buffers yet this simple fix worked, and boosted performance by a lot. With this I could easily calculate a Bounding Box for each mesh and check for intersections with these first. Another quick and easy performance improvement was to split each mesh into several simpler meshes, each with a limited amount of triangles. This made sure that we did more Bounding Box intersection calculations rather then the more expensive triangle calculations.
+
+## Setting Up Test Scenes and Scripts
+Now onto the testing, I wanted to test my renderer against unity's Built-In renderer, and HDRP renderer with some settings and Light Probes. For this I set up scenes with differing objects and settings.
+1. The first scene was the sphere rendering, I had 5 spheres with different sizes and colors, 2 of which were set to be fully reflective. The scene also has a plane that the spheres rest on
+2. The second scene was the most demanding, it contains a box with differing colors, a mirror at the back, a knight chess piece model in the center and one light source. The scene has no environmental lighting, only the light in the box.
+3. The third scene is just a queen chess piece with a mirror behind it at an angle.
+
+With these scenes I can test simple sphere rendering; which is a lot more performant in my renderer then meshes, I can test the visuals and performance of a locally lit box with reflections, and a simple reflection test with the 3rd scene.<br>
+With the scenes set up I turned my attention to writing a benchmark script. To make sure no outside noise can enter the testing results I was going to log the results in a built version of the renderer, so the Unity Editor doesn't affect the performance. To run the test I parse the command line arguments, and queue up the scenes to be tested, then each scene is loaded one after the other, left to warm up for a few seconds, then ran for a few seconds while saving the frame time each frame. In the end the results are written to a .txt file with some information like graphics driver, scene name, duration, warmup time, etc. Using this system I conducted the tests.
+
+# Testing, Results, and Analysis
+##
