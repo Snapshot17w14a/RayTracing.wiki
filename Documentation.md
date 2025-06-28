@@ -254,4 +254,58 @@ With these scenes I can test simple sphere rendering; which is a lot more perfor
 With the scenes set up I turned my attention to writing a benchmark script. To make sure no outside noise can enter the testing results I was going to log the results in a built version of the renderer, so the Unity Editor doesn't affect the performance. To run the test I parse the command line arguments, and queue up the scenes to be tested, then each scene is loaded one after the other, left to warm up for a few seconds, then ran for a few seconds while saving the frame time each frame. In the end the results are written to a .txt file with some information like graphics driver, scene name, duration, warmup time, etc. Using this system I conducted the tests.
 
 # Testing, Results, and Analysis
-##
+
+## Tests
+
+### Comparing Renderers
+The first test I ran was comparing my ray tracer to Unity's Built-In renderer and then to Unity's High Definition Render Pipeline. I ran the benchmark on each 3 times and averaged the results. I also ran the tests on different graphics apis namely, DirectX11, DirectX12, and Vulkan. Here are the results:
+
+ ***RT*** | Outdoor | Box | Balls
+-- | -- | -- | --
+DX11 | 61,13fps | 6,05fps | 64,54fps
+DX12 | 61,55fps | 4,68fps | 64,58fps
+Vulkan | 79,73fps | 7,56fps | 70,93fps
+
+ ***HDRP*** | Outdoor | Box | Balls
+-- | -- | -- | --
+DX11 | 3518,33fps | 3938,07fps | 3454,97fps
+DX12 | 3559,48fps | 4414,98fps | 3348,05fps
+Vulkan | 2303,89fps | 2883,55fps | 2285,72fps
+
+ ***Built-In*** | Outdoor | Box | Balls
+-- | -- | -- | --
+DX11 | 1378,64fps | 577,15fps | 1592,61fps
+DX12 | 1059,56fps | 322,19fps | 1254,09fps
+Vulkan | 1078,96fps | 352,69fps | 1338,56fps
+
+![image](https://github.com/user-attachments/assets/ed9683e9-3aa4-47f2-aa93-1f2f3f823c26)
+![image](https://github.com/user-attachments/assets/0069d264-4216-4b5b-8f45-0bab6ba73a45)
+![image](https://github.com/user-attachments/assets/6d78014a-2aef-468a-92a9-785594844cc0)
+
+***
+
+### Comparing Workload
+
+The second test was comparing my ray tracer under different workloads, for this I create simple scenes with different models that have increasing vertex and triangle counts. Here is the table that shows the info about the models used:
+
+  | Verts | Tris
+-- | -- | --
+Cube | 24 | 12
+Queen | 1160 | 582
+Dragon | 64700 | 23490
+
+Using these scenes I ran the test 5 times, and used the 3 graphics apis mentioned before, then the results are averaged and imported into excel. Here are the results:
+
+  | Cube | Queen | Dragon 
+-- | -- | -- | --
+DX11 | 3147,16fps | 668,15fps | 15,26fps
+DX12 | 2591,65fps | 665,79fps | 15,40fps
+Vulkan | 1960,34fps | 773,92fps | 21,30fps
+
+![image](https://github.com/user-attachments/assets/43cb82e8-389b-43cd-a582-154f4c010080)
+![image](https://github.com/user-attachments/assets/c3912c41-1552-4624-aa2e-93e108b15978)
+
+## Analysis
+- The first test clearly shows that there is a lot more performance optimizations left to do for my renderer to be up to par with Unity's most expensive rendering pipeline only getting about 4-1% of the performance which is terrible, but the redeeming factor is that the output of my renderer is more visually pleasant, more realistic and easier to work with.<br>
+- The second test also clearly shows that there is a big drop off in performance with increasing the triangle count, but it was not as bad as I expected it to be. Looking at the fps and the triangle count between the cube and the queen, the triangle count going from the cube to the queen is **48.5x**, but the fps is only down to 20% of the cube's fps, when looking at the DirectX11 numbers, I will get back to this later. Then going from the queen to the dragon is another **40.3x** increase in triangles but the fps drops to just 2% of the queens fps, this is because we are adding another **40.3x** triangles on top of the previous **48.5x**, thus increasing the amount of Bounding Box checks we need to do for the mesh, even if we are not checking the individual triangles, this tanks performance.
+- Now for fun let's compare the rendering apis. There is no clear winner across the board. In some cases DiretX11 was the clear winner, with substantially more fps compared to the others. From the data something surprising is that Vulkan consistently performs better under heavier loads then DirectX11 or DirectX12. In the first test Vulkan was the best performer when running my shader, and in the second test, the higher the triangle count got, the better it performed against the other two rendering apis.
