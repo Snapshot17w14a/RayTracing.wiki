@@ -13,15 +13,6 @@ Understanding the inner workings of a ray tracer is valuable as it will eventual
 ## Research
 I saw a great series by Sebastian Lague about RT and decided to base my project on his. I watched both his videos to get a general understanding of how I can create something similar. His project used glsl, but I was determined to use Compute shaders and hlsl so I looked at another video of his that implemented a very simple ray tracer in hlsl and started from there.
 
-## References
-- Sebastian Lague (Apr 1, 2023) Coding Adventure: Ray Tracing - **Video** https://www.youtube.com/watch?v=Qz0KTGYJtUk
-- Sebastian Lague (Jun 12, 2024) Coding Adventure: More Ray Tracing! - **Video** https://www.youtube.com/watch?v=C1H4zIiCOaI
-- Sebastian Lague (Mar 14, 2019) Coding Adventure: Compute Shaders - **Video** https://www.youtube.com/watch?v=9RHGLZLUuwc
-- Branch Education (Aug 17, 2024) How does Ray Tracing Work in Video Games and Movies? - **Video** https://www.youtube.com/watch?v=iOlehM5kNSk
-- Scratchapixel (n.d.) A Minimal Ray-Tracer - **Article** https://www.scratchapixel.com/lessons/3d-basic-rendering/minimal-ray-tracer-rendering-simple-shapes/ray-sphere-intersection.html
-- Scratchapixel (n.d.) Generating Camera Rays with Ray-Tracing - **Article** https://www.scratchapixel.com/lessons/3d-basic-rendering/ray-tracing-generating-camera-rays/generating-camera-rays.html
-- Scratchapixel (n.d.) Ray-Tracing: Rendering a Triangle - **Article** https://www.scratchapixel.com/lessons/3d-basic-rendering/ray-tracing-rendering-a-triangle/ray-triangle-intersection-geometric-solution.html
-
 # The Process
 
 ## Initial Setup
@@ -309,3 +300,12 @@ Vulkan | 1960,34fps | 773,92fps | 21,30fps
 - The first test clearly shows that there is a lot more performance optimizations left to do for my renderer to be up to par with Unity's most expensive rendering pipeline only getting about 4-1% of the performance which is terrible, but the redeeming factor is that the output of my renderer is more visually pleasant, more realistic and easier to work with.<br>
 - The second test also clearly shows that there is a big drop off in performance with increasing the triangle count, but it was not as bad as I expected it to be. Looking at the fps and the triangle count between the cube and the queen, the triangle count going from the cube to the queen is **48.5x**, but the fps is only down to 20% of the cube's fps, when looking at the DirectX11 numbers, I will get back to this later. Then going from the queen to the dragon is another **40.3x** increase in triangles but the fps drops to just 2% of the queens fps, this is because we are adding another **40.3x** triangles on top of the previous **48.5x**, thus increasing the amount of Bounding Box checks we need to do for the mesh, even if we are not checking the individual triangles, this tanks performance.
 - Now for fun let's compare the rendering apis. There is no clear winner across the board. In some cases DiretX11 was the clear winner, with substantially more fps compared to the others. From the data something surprising is that Vulkan consistently performs better under heavier loads then DirectX11 or DirectX12. In the first test Vulkan was the best performer when running my shader, and in the second test, the higher the triangle count got, the better it performed against the other two rendering apis.
+
+# References
+- Sebastian Lague (Apr 1, 2023) Coding Adventure: Ray Tracing - **Video** https://www.youtube.com/watch?v=Qz0KTGYJtUk
+- Sebastian Lague (Jun 12, 2024) Coding Adventure: More Ray Tracing! - **Video** https://www.youtube.com/watch?v=C1H4zIiCOaI
+- Sebastian Lague (Mar 14, 2019) Coding Adventure: Compute Shaders - **Video** https://www.youtube.com/watch?v=9RHGLZLUuwc
+- Branch Education (Aug 17, 2024) How does Ray Tracing Work in Video Games and Movies? - **Video** https://www.youtube.com/watch?v=iOlehM5kNSk
+- Scratchapixel (n.d.) A Minimal Ray-Tracer - **Article** https://www.scratchapixel.com/lessons/3d-basic-rendering/minimal-ray-tracer-rendering-simple-shapes/ray-sphere-intersection.html
+- Scratchapixel (n.d.) Generating Camera Rays with Ray-Tracing - **Article** https://www.scratchapixel.com/lessons/3d-basic-rendering/ray-tracing-generating-camera-rays/generating-camera-rays.html
+- Scratchapixel (n.d.) Ray-Tracing: Rendering a Triangle - **Article** https://www.scratchapixel.com/lessons/3d-basic-rendering/ray-tracing-rendering-a-triangle/ray-triangle-intersection-geometric-solution.html
